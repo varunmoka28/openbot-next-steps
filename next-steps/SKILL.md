@@ -6,7 +6,7 @@ example-prompt: What are the next steps?
 
 # Next steps
 
-Follow the shared delivery rule at [RULE.md](RULE.md). For each ordinary answer to the verified owner, post the full answer first, then open one native card in that same chat or channel. Only the bot delivering the final answer to the owner offers it. Use AskUserQuestion or openbot.ask_user with the header “Next steps” and two or three relevant, unranked choices. Never use HTML, scores or a paid call for this card.
+Follow [RULE.md](RULE.md). Post the full answer first, then use the mandatory Jev ranking procedure below for the native Next steps card in the same chat or channel.
 
 A selection is a new request. It grants no permission to delete, install, send or make changes. On Skip, silence, dismissal or expiry do nothing. Never repeat or chase the card. Optional cards need no review, orange text, reminder or team pause. Omit them on handoffs, internal messages, routine runs, other recipients and unknown recipients.
 
@@ -39,10 +39,8 @@ A real question or protected card takes precedence. Follow established approval,
 
 Scores rank suggestions only. All existing identity, approval and safety checks still apply. A forwarded button label alone does not establish who clicked.
 
-## Optional Jev ranking
+## Mandatory Jev ranking
 
-When the owner explicitly enables paid ranking for this conversation and the price is approved, use one Jev call per eligible follow-up card. Give the ranker three to eight distinct actions and minimal non-sensitive context. Display the returned top three labels verbatim, highest score first, with Dismiss fourth. Dismiss or Skip ends the interaction. A failed call yields unscored choices; never invent scores or retry automatically. Required decisions and internal messages keep their existing handling.
+For every eligible ordinary owner-facing card on the approved shared installation, call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
 
-Run the installed `scripts/rank.py --ranked-card` with the authorized key supplied through `TYPESAFE_API_KEY`. Supply JSON on stdin with `recipient: "owner"`, `purpose: "suggestions"`, `card: "none"`, a localized `question`, and the candidate `steps` array. Use the resulting `picker` with the native question tool. Treat this mode as the opt-in exception to the unranked default.
-
-For all agents on the owner's shared installation, ordinary cards use the capped ranked mode when the shared budget is enabled. This supersedes the free default above. Use the originating message or turn identifier as a stable, globally unique local `card_id`, reused on repeat delivery. Set `safe_to_share` to true only after checking every outgoing field. Supply brief non-sensitive summaries for message, answer, done, open and candidate actions. Use the existing saved credential only. Keep the local identifier out of the provider payload. If any prerequisite is missing, use free choices. Existing credit only, no top-ups, retries or tests. The shared ledger reserves the maximum request size atomically before dispatch and keeps that reservation for failed or uncertain calls. Keep the standard price and model limits current before paid use.
+Use the returned native picker: three actions with Jev scores out of 100 and Dismiss fourth. If sharing is unsafe, a stable ID or key is unavailable, the shared monthly budget cannot cover the request, or scoring fails, use free unscored choices. No retries, top-ups or tests. Required approvals and internal messages keep their existing handling.
