@@ -70,11 +70,14 @@ def rank(data, key):
     return [s for _, s in top], percent, reply.get("usage", {}).get("input_tokens")
 
 
-def picker(question, result, *, direct=False):
+def picker(question, result, *, direct=False, ranked_card=False):
     """OpenBot numbers the choices and uses the question for the sidebar preview."""
     options = []
     for i, step in enumerate(result["steps"]):
         label = f"{step} ({result['scores'][i]})" if result["scored"] else step
+        if ranked_card:
+            label = (f"{step} (Jev {result['scores'][i]}/100)" if result["scored"]
+                     else f"{step} (unscored)")
         options.append({"label": label})
     if not direct:
         options.append({"label": "Dismiss"})
@@ -132,11 +135,13 @@ def main():
     mode = sys.argv[1:]
     drafts = mode == ["--drafts"]
     direct = mode == ["--direct"]
+    ranked_card = mode == ["--ranked-card"]
     # The caller determines the audience from the conversation, never from draft text.
     # Fail closed before looking up a key, contacting Jev, or building a picker.
-    if (mode not in ([], ["--drafts"], ["--direct"])
+    if (mode not in ([], ["--drafts"], ["--direct"], ["--ranked-card"])
             or not isinstance(data, dict) or data.get("recipient") != "owner"
-            or data.get("purpose") != ("suggestions" if drafts else "input")
+            or data.get("purpose") != ("suggestions" if drafts or ranked_card else "input")
+            or (ranked_card and data.get("card") != "none")
             or (drafts and "question" in data)
             or (not drafts and data.get("question") is None)):
         print(json.dumps({"show": False}))
@@ -155,7 +160,7 @@ def main():
             question = visible(data["source_agent"], 80) + " · " + question
         if len(question.encode("utf-16-le")) > 4000:
             raise SystemExit("Shorten the question, including its source.")
-        if direct or len(steps) < 3:
+        if direct or (not ranked_card and len(steps) < 3):
             if len(steps) > 4:
                 raise SystemExit("Use at most four direct choices.")
             result = {"scored": False, "steps": steps, "why": "direct question"}
@@ -187,7 +192,7 @@ def main():
         print(json.dumps(draft_menu(result, prompts), ensure_ascii=False))
         return
     if question is not None:
-        result["picker"] = picker(question.strip(), result)
+        result["picker"] = picker(question.strip(), result, ranked_card=ranked_card)
     print(json.dumps(result, ensure_ascii=False))
 
 

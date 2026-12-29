@@ -9,3 +9,9 @@ Every ordinary answer to the server owner ends with one native clickable questio
 3. Treat a choice or typed follow-up as a new request. A pick gives no approval to delete, install, send, make changes or take another protected action. Apply the usual approval flow separately. Skip, dismissal, expiry or silence ends the interaction. Do nothing and never repeat or chase it. Optional follow-ups need no separate review or reminder. Other bots and jobs keep working.
 4. For a required decision, ask the real question alone. A required approval, secret or payment uses its protected card alone. Existing routing, pauses and permissions apply to those requests. Urgent warnings and stops go through immediately.
 5. Omit optional cards on handoffs, agent-to-agent exchanges, routine runs, replies to others and unknown recipients, even if the server owner can see the conversation.
+
+## Optional Jev ranking
+
+When the owner explicitly enables paid ranking for this conversation and the price is approved, use one Jev call per eligible follow-up card. Give the ranker three to eight distinct actions and minimal non-sensitive context. Display the returned top three labels verbatim, highest score first, with Dismiss fourth. Dismiss or Skip ends the interaction. A failed call yields unscored choices; never invent scores or retry automatically. Required decisions and internal messages keep their existing handling.
+
+Run the installed `scripts/rank.py --ranked-card` with the authorized key supplied through `TYPESAFE_API_KEY`. Supply JSON on stdin with `recipient: "owner"`, `purpose: "suggestions"`, `card: "none"`, a localized `question`, and the candidate `steps` array. Use the resulting `picker` with the native question tool. Treat this mode as the opt-in exception to the unranked default.

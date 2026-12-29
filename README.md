@@ -12,7 +12,11 @@
 
 <p align="center"><i>Illustrated example of a native card. Choose a follow-up to send it, or use Skip to finish.</i></p>
 
-The agent offers two or three choices based on its answer. In a channel, the agent giving the final answer opens the card in that thread. Choices are unranked and need no scoring service or API key. A request involving deletion, payment or another protected action still goes through its usual approval.
+The agent offers two or three choices based on its answer. In a channel, the agent giving the final answer opens the card in that thread. The default card is free and unranked. A request involving deletion, payment or another protected action still goes through its usual approval.
+
+## Ranked choices with Jev
+
+The owner can opt into one paid TypeSafe Jev call per card. Jev scores the candidate actions against a short summary of the task. The card displays the top three in order, each labeled **Jev …/100**, followed by **4. Dismiss**. A score measures relevance to the task. If ranking is unavailable, the choices are labeled unscored. [Setup and data handling](next-steps/SKILL.md#optional-jev-ranking).
 
 ## Install or update
 

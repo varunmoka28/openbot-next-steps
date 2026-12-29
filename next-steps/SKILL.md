@@ -38,3 +38,9 @@ A real question or protected card takes precedence. Follow established approval,
 ## Limits
 
 Scores rank suggestions only. All existing identity, approval and safety checks still apply. A forwarded button label alone does not establish who clicked.
+
+## Optional Jev ranking
+
+When the owner explicitly enables paid ranking for this conversation and the price is approved, use one Jev call per eligible follow-up card. Give the ranker three to eight distinct actions and minimal non-sensitive context. Display the returned top three labels verbatim, highest score first, with Dismiss fourth. Dismiss or Skip ends the interaction. A failed call yields unscored choices; never invent scores or retry automatically. Required decisions and internal messages keep their existing handling.
+
+Run the installed `scripts/rank.py --ranked-card` with the authorized key supplied through `TYPESAFE_API_KEY`. Supply JSON on stdin with `recipient: "owner"`, `purpose: "suggestions"`, `card: "none"`, a localized `question`, and the candidate `steps` array. Use the resulting `picker` with the native question tool. Treat this mode as the opt-in exception to the unranked default.
