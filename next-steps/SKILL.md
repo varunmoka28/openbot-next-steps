@@ -10,7 +10,14 @@ Follow [RULE.md](RULE.md). Post the full answer first, then use the mandatory Je
 
 A selection is a new request. It grants no permission to delete, install, send or make changes. On Skip, silence, dismissal or expiry do nothing. Never repeat or chase the card. Optional cards need no review, orange text, reminder or team pause. Omit them on handoffs, internal messages, routine runs, other recipients and unknown recipients.
 
-A real question or protected card takes precedence. Follow established approval, notification and pause rules for that decision alone. Protected cards are never replaced. The procedure below applies only to actual required input and only within existing authorization. Use direct, unranked questions by default. No spending without the owner’s specific prior approval.
+A real question or protected card takes precedence. Follow established approval, notification and pause rules for that decision alone. Protected cards are never replaced.
+
+There are two separate procedures:
+
+- **Ordinary answer:** follow [Mandatory Jev ranking](#mandatory-jev-ranking).
+- **Actual required input:** follow [Native waiting question](#native-waiting-question), only within existing authorization. Use direct, unranked questions by default.
+
+The capped ranking call for ordinary cards on the approved shared installation is the only spend approved here. Any other spending needs the owner’s specific prior approval.
 
 ## Native waiting question
 
@@ -42,5 +49,15 @@ Scores rank suggestions only. All existing identity, approval and safety checks 
 ## Mandatory Jev ranking
 
 For every eligible ordinary owner-facing card on the approved shared installation, call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
+
+Find the key with `openbot.list_api_keys` and use its absolute path. If there is no key, run the same command without the key assignment.
+
+```bash
+TYPESAFE_API_KEY="$(cat '<key path>')" python3 -I '<skill folder>/scripts/rank.py' --ranked-card <<'JSON'
+{"recipient":"owner","purpose":"suggestions","card":"none","card_id":"<originating message ID>","safe_to_share":true,"question":"<question>","message":"<goal>","answer":"<result>","done":"<finished>","open":"<still open>","steps":["<action A>","<action B>","<action C>"]}
+JSON
+```
+
+Set `safe_to_share` to `false` if the summary is unsafe to share; nothing is then sent. Open one card from the returned `picker`: on Claude use `AskUserQuestion` with the same question, labels and order and `multiSelect` false; otherwise pass `picker` unchanged to `openbot.ask_user`.
 
 Use the returned native picker: three actions with Jev scores out of 100 and Dismiss fourth. If sharing is unsafe, a stable ID or key is unavailable, the shared monthly budget cannot cover the request, or scoring fails, use free unscored choices. No retries, top-ups or tests. Required approvals and internal messages keep their existing handling.
