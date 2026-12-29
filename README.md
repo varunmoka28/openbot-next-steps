@@ -46,3 +46,5 @@ Earlier replies keep the menu they originally displayed. If a new reply uses it 
 </details>
 
 [Read the skill](next-steps/SKILL.md) · [Report an issue](https://github.com/varunmoka28/openbot-next-steps/issues)
+
+Ranked cards share one monthly budget across an installation. A missing ledger or exhausted allowance yields free choices.

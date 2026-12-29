@@ -10,6 +10,9 @@ The optional source agent's display name stays in the local question.
 Optional "prompts" parallel the short steps and stay local to OpenBot.
 The key comes from TYPESAFE_API_KEY. Without it the given order is kept.
 """
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+import sqlite3
 import html
 import json
 import os
@@ -29,6 +32,37 @@ LEVELS = [
 
 def clip(text, limit):
     return text if len(text) <= limit else text[: limit // 2] + " … " + text[-(limit // 2) :]
+
+
+# All installed copies use the same pre-provisioned ledger. Opening with
+# mode=rw prevents a missing ledger from resetting the allowance.
+LEDGER = Path("/var/lib/openbot/OpenBot/Shared/tools/next-steps/card-budget.sqlite3")
+MAX_REQUEST_TOKENS = 65536
+# $0.05 at $0.042 per million input tokens, rounded down.
+MONTHLY_TOKENS = 1190476
+
+
+def reserve_card(card_id):
+    """Commit the worst-case charge before dispatch, once per owner turn."""
+    if not isinstance(card_id, str) or not 1 <= len(card_id) <= 200:
+        raise ValueError("Missing stable card ID")
+    now = datetime.now(timezone.utc)
+    month = now.strftime("%Y-%m")
+    if (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
+        raise ValueError("Month rollover")
+    with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+        db.execute("BEGIN IMMEDIATE")
+        total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
+        if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
+            raise ValueError("Monthly budget")
+        db.execute("INSERT INTO cards VALUES (?,?,?)", (card_id, month, MAX_REQUEST_TOKENS))
+
+
+def settle_card(card_id, tokens):
+    # Unknown usage (including a timeout) retains the full reservation.
+    if type(tokens) is int and 0 < tokens <= MAX_REQUEST_TOKENS:
+        with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+            db.execute("UPDATE cards SET tokens=? WHERE id=?", (tokens, card_id))
 
 
 def rank(data, key):
@@ -182,7 +216,13 @@ def main():
     result = {"scored": False, "steps": steps[:3], "why": "no TYPESAFE_API_KEY"}
     if key and steps:
         try:
+            if ranked_card:
+                if data.get("safe_to_share") is not True:
+                    raise ValueError("No shareable summary")
+                reserve_card(data.get("card_id"))
             best, scores, tokens = rank(data, key)
+            if ranked_card:
+                settle_card(data["card_id"], tokens)
             result = {"scored": True, "steps": best, "scores": scores, "why": "", "input_tokens": tokens}
         except urllib.error.HTTPError as error:
             result["why"] = f"HTTP {error.code}"
