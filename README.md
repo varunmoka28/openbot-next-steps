@@ -1,50 +1,54 @@
 # OpenBot Next Steps
 
-![OpenBot Next Steps, illustrated with a stack of choices and a pointer](assets/banner.svg)
+![OpenBot Next Steps — Pick up where the answer ends](assets/banner.svg)
 
-<p align="center"><i>When your agent finishes an answer, choose where the conversation goes next.</i></p>
+**Choose what your agent does next, right where it answered.** After an ordinary reply, Next Steps opens a native OpenBot card in the same conversation. Pick one of three follow-ups to send it as your next request, or choose **4. Dismiss** to finish.
 
-<p align="center"><a href="#see-it-in-action">See it in action</a> · <a href="#install-or-update">Install or update</a> · <a href="next-steps/RULE.md">Delivery rules</a></p>
+[Watch the card](#from-answer-to-follow-up) · [Compare card states](#ranked-and-unscored-cards) · [Install the skill](#install-or-update)
 
-## See it in action
+## From answer to follow-up
 
-<p align="center"><img src="assets/menu.svg" width="690" alt="Example: the agent finds two broken links. Selecting Show the links immediately sends that follow-up in the same chat."></p>
+Your agent checks a draft and finds two broken links. You want to see which ones. One click on **Show the broken links** sends that request in the same thread.
 
-<p align="center"><i>Illustrated example of a native card. Choose a follow-up to send it, or use Skip to finish.</i></p>
+<p align="center"><img src="assets/menu.svg" width="660" alt="Animated example. An agent reports two broken links. A pointer selects Show the broken links from three Jev-ranked choices, and the selection appears as the next user message."></p>
 
-The agent proposes three to eight follow-ups based on its answer. In a channel, the agent giving the final answer opens the card in that thread. A request involving deletion, payment or another protected action still goes through its usual approval.
+The **agent writes the suggestions** using the work it just finished and what remains open. **Jev ranks them.** On an approved installation, the skill submits three to eight candidate actions in one call. It displays the top three in descending order, each with a relevance score out of 100. A higher score means Jev expects that action to move the current task forward.
 
-## Ranked choices with Jev
+## Ranked and unscored cards
 
-On an approved shared installation, every eligible card uses one capped TypeSafe Jev call. Jev scores the candidate actions against a short summary of the task. The card displays the top three in order, each labeled **Jev …/100**, followed by **4. Dismiss**. A score measures relevance to the task. If ranking is unavailable, the choices are labeled unscored. [Setup and data handling](next-steps/SKILL.md#mandatory-jev-ranking).
+| Jev ranking available | Free fallback |
+|:---:|:---:|
+| ![Ranked card with three scored actions and Dismiss](assets/ranked-card.png) | ![Fallback card with the same actions labeled unscored and Dismiss](assets/offline-card.png) |
+| The highest-scoring action appears first. | The agent’s first three suggestions keep their original order. |
+
+*The animation and snapshots illustrate the native picker. Scores in this link-review example are illustrative.*
+
+Ranking uses a short, shareable summary of the goal, result, completed work and open work, plus the candidates. The card ID stays local. A shared ledger reserves budget before each call and prevents a second reservation for the same card. The supplied configuration budgets **US$0.05 per month across the installation**. If the summary is private, the key or ledger is unavailable, the budget cannot cover the call, or scoring fails, the picker labels the choices **unscored**. [Ranking implementation](next-steps/scripts/rank.py)
+
+## Where the card appears
+
+- **Direct chats, threads and channels.** The agent giving the final answer posts it first, then opens one card in the same conversation before the turn closes.
+- **Questions and approvals.** When the agent needs a decision, the required question or approval takes priority. A follow-up selection starts a request. Spending, deletion and other protected actions still require their own approval.
+- **Handoffs and automated runs.** These skip the optional card. Dismiss, Skip or expiry ends the interaction.
 
 ## Install or update
 
-1. Copy the complete [next-steps folder](next-steps) to the agent’s workspace. For an update, replace the previous skill files in the same folder.
+1. Copy the complete [next-steps folder](next-steps) into the workspace for each agent that should offer cards. Update an existing installation by replacing its skill files in place.
 
-   | Agent | Skill folder |
+   | Agent runtime | Destination |
    |---|---|
-   | ChatGPT (Codex) | `.agents/skills/next-steps/` |
+   | Codex | `.agents/skills/next-steps/` |
    | Claude | `.claude/skills/next-steps/` |
 
-2. Add this line to the agent’s standing instructions:
+2. Add the delivery instruction to the agent’s standing instructions.
 
-   > After each ordinary answer to the server owner in a chat, thread or channel, use the installed next-steps skill to open its native card in that conversation.
+   > After each ordinary answer to the server owner, use the installed Next Steps skill to open one native card in the same chat, thread or channel. Give required questions and approvals priority.
 
-3. Start a fresh turn and ask the agent to summarize something. Pick a follow-up from the card. Your choice should arrive as a new request without pressing Enter.
-
-<details>
-<summary><b>Why might a card be missing?</b></summary>
-
-A required question or approval gets its own card. Internal handoffs and automated runs stay quiet. For an ordinary reply, check that the agent has a native question tool and that its chat and channel instructions point to the installed skill. The agent must open the card before its turn closes. Delivery after a terminal channel result is unverified.
-</details>
+3. For scored cards, the installation needs its approved TypeSafe key, a provisioned shared budget ledger, and access to a native question tool. The skill documents the input and fallback behavior. [Jev setup](next-steps/SKILL.md#mandatory-jev-ranking)
 
 <details>
-<summary><b>Why do I still see the old editable menu?</b></summary>
+<summary><b>An answer appeared without a card</b></summary>
 
-Earlier replies keep the menu they originally displayed. If a new reply uses it too, check for an older copy of the skill or a channel instruction that still asks for an HTML menu.
+Check whether the reply was eligible and whether the responding agent has the skill and a native question tool. The agent must open its card before its turn closes. Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
+
 </details>
-
-[Read the skill](next-steps/SKILL.md) · [Report an issue](https://github.com/varunmoka28/openbot-next-steps/issues)
-
-Ranked cards share one monthly budget across an installation. A missing ledger or exhausted allowance yields free choices.
