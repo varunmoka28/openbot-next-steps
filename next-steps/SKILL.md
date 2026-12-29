@@ -17,7 +17,7 @@ There are two separate procedures:
 - **Ordinary answer:** follow [Mandatory Jev ranking](#mandatory-jev-ranking).
 - **Actual required input:** follow [Native waiting question](#native-waiting-question), only within existing authorization. Use direct, unranked questions by default.
 
-The capped ranking call for ordinary cards on the approved shared installation is the only spend approved here. Any other spending needs the owner’s specific prior approval.
+Before calling Jev, check whether the owner has already approved ranking for this chat or channel within the existing shared budget cap. If that approval covers this card, use it without asking again. If it is absent, expired or out of scope, use free unscored choices. Installing the skill or saving a key does not grant spending permission.
 
 ## Native waiting question
 
@@ -27,7 +27,7 @@ The capped ranking call for ordinary cards on the approved shared installation i
    For a fact or a decision with fewer than three real options, add `--direct` after the script path. Pass zero to four choices in `steps`, using `[]` for a typed reply. Skip key lookup and ranking. For three to eight actions to rank, use `openbot.list_api_keys` and the command below. Use the absolute path. If the key is absent, omit the key assignment.
 
    ```bash
-   TYPESAFE_API_KEY="$(cat '<key path>')" python3 -I '<skill folder>/scripts/rank.py' <<'JSON'
+   TYPESAFE_API_KEY="[redacted]" python3 -I '<skill folder>/scripts/rank.py' <<'JSON'
    {"recipient":"owner","purpose":"input","question":"<short task-specific question>","message":"<goal>","answer":"<decision>","done":"<finished>","open":"<still open>","steps":["<action A>","<action B>","<action C>"]}
    JSON
    ```
@@ -48,12 +48,12 @@ Scores rank suggestions only. All existing identity, approval and safety checks 
 
 ## Mandatory Jev ranking
 
-For every eligible ordinary owner-facing card on the approved shared installation, call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
+When the owner’s approval covers the current chat or channel, for each eligible ordinary owner-facing card call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
 
 Find the key with `openbot.list_api_keys` and use its absolute path. If there is no key, run the same command without the key assignment.
 
 ```bash
-TYPESAFE_API_KEY="$(cat '<key path>')" python3 -I '<skill folder>/scripts/rank.py' --ranked-card <<'JSON'
+TYPESAFE_API_KEY="[redacted]" python3 -I '<skill folder>/scripts/rank.py' --ranked-card <<'JSON'
 {"recipient":"owner","purpose":"suggestions","card":"none","card_id":"<originating message ID>","safe_to_share":true,"question":"<question>","message":"<goal>","answer":"<result>","done":"<finished>","open":"<still open>","steps":["<action A>","<action B>","<action C>"]}
 JSON
 ```
