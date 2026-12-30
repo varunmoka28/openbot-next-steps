@@ -9,14 +9,16 @@ Use --direct for a factual question with zero to four unranked options.
 The optional source agent's display name stays in the local question.
 --drafts prints the html_render arguments for an editable What next? menu.
 Optional "prompts" parallel the short steps and stay local to OpenBot.
-The key comes from TYPESAFE_API_KEY. Without it the given order is kept.
+Only --ranked-card uses TYPESAFE_API_KEY. Without it the given order is kept.
 """
+from contextlib import closing
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import sqlite3
 import html
 import json
 import os
+import stat
 import sys
 import unicodedata
 import urllib.error
@@ -37,10 +39,25 @@ def clip(text, limit):
 
 # All installed copies use the same pre-provisioned ledger. Opening with
 # mode=rw prevents a missing ledger from resetting the allowance.
-LEDGER = Path("/var/lib/openbot/OpenBot/Shared/tools/next-steps/card-budget.sqlite3")
+OPENBOT_HOME = Path.home() if sys.platform == "darwin" else Path("/var/lib/openbot")
+LEDGER = OPENBOT_HOME / "OpenBot/Shared/tools/next-steps/card-budget.sqlite3"
 MAX_REQUEST_TOKENS = 65536
 # $0.05 at $0.042 per million input tokens, rounded down.
 MONTHLY_TOKENS = 1190476
+
+
+def uncapped_installation():
+    """Read the local approval list, never a field from a card."""
+    policy = LEDGER.with_name("uncapped-rankers.txt")
+    try:
+        fd = os.open(policy, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    with os.fdopen(fd, encoding="utf-8") as approvals:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Unsafe ranking policy")
+        return str(Path(__file__).absolute()) in approvals.read().splitlines()
 
 
 def reserve_card(card_id):
@@ -49,20 +66,22 @@ def reserve_card(card_id):
         raise ValueError("Missing stable card ID")
     now = datetime.now(timezone.utc)
     month = now.strftime("%Y-%m")
-    if (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
-        raise ValueError("Month rollover")
-    with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+    uncapped = uncapped_installation()
+    with closing(sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
-        if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
-            raise ValueError("Monthly budget")
+        if not uncapped:
+            if (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
+                raise ValueError("Month rollover")
+            total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
+            if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
+                raise ValueError("Monthly budget")
         db.execute("INSERT INTO cards VALUES (?,?,?)", (card_id, month, MAX_REQUEST_TOKENS))
 
 
 def settle_card(card_id, tokens):
     # Unknown usage (including a timeout) retains the full reservation.
     if type(tokens) is int and 0 < tokens <= MAX_REQUEST_TOKENS:
-        with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+        with closing(sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("UPDATE cards SET tokens=? WHERE id=?", (tokens, card_id))
 
 
@@ -214,17 +233,16 @@ def main():
         if len({s.casefold() for s in values}) != len(steps) or any(s.startswith("/") for s in values):
             raise SystemExit("Use distinct conversational drafts, without slash commands.")
         prompts = dict(zip(steps, values))
-    key = os.environ.get("TYPESAFE_API_KEY", "").strip()
-    result = {"scored": False, "steps": steps[:3], "why": "no TYPESAFE_API_KEY"}
-    if key and steps:
+    key = os.environ.get("TYPESAFE_API_KEY", "").strip() if ranked_card else ""
+    result = {"scored": False, "steps": steps[:3],
+              "why": "no TYPESAFE_API_KEY" if ranked_card else "local choices"}
+    if key:
         try:
-            if ranked_card:
-                if data.get("safe_to_share") is not True:
-                    raise ValueError("No shareable summary")
-                reserve_card(data.get("card_id"))
+            if data.get("safe_to_share") is not True:
+                raise ValueError("No shareable summary")
+            reserve_card(data.get("card_id"))
             best, scores, tokens = rank(data, key)
-            if ranked_card:
-                settle_card(data["card_id"], tokens)
+            settle_card(data["card_id"], tokens)
             result = {"scored": True, "steps": best, "scores": scores, "why": "", "input_tokens": tokens}
         except urllib.error.HTTPError as error:
             result["why"] = f"HTTP {error.code}"

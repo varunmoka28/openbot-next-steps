@@ -23,4 +23,7 @@ Every ordinary answer to the server owner ends with one native clickable questio
 
 For every eligible ordinary owner-facing card on the approved shared installation, call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
 
-Use the returned native picker: three actions with Jev scores out of 100 and Dismiss fourth, then open it as step 2 requires and pass the delivery check in step 6. If sharing is unsafe, a stable ID or key is unavailable, the shared monthly budget cannot cover the request, or scoring fails, use free unscored choices. No retries, top-ups or tests. Required approvals and internal messages keep their existing handling.
+Open the native picker as step 2 requires. Show three actions with scores out of 100 and Dismiss fourth.
+Use free choices if sharing is unsafe or the card lacks a stable ID or key.
+Use free choices if a limit blocks the call or scoring fails. Never retry, buy credits or make paid tests.
+Keep required approvals and internal messages separate. Complete the delivery check in step 6.

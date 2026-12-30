@@ -23,7 +23,11 @@ The **agent writes the suggestions** using the work it just finished and what re
 
 *The animation and snapshots illustrate the native picker. Scores in this link-review example are illustrative.*
 
-Ranking uses a short, shareable summary of the goal, result, completed work and open work, plus the candidates. The card ID stays local. A shared ledger reserves budget before each call and prevents a second reservation for the same card. The supplied configuration budgets **US$0.05 per month across the installation**. If the summary is private, the key or ledger is unavailable, the budget cannot cover the call, or scoring fails, the picker labels the choices **unscored**. [Ranking implementation](next-steps/scripts/rank.py)
+Jev receives the candidate actions and a short task summary. The agent must check both for private details before marking the card safe to share. The ranker checks that flag, not the content. The card ID stays in a local ledger that records usage and prevents a second call for the same card.
+
+The default limit is **US$0.05 per UTC month across the installation**. Choices stay **unscored** if the agent has not marked the card safe to share, the key or ledger is missing, the limit blocks the call or scoring fails. [Ranking implementation](next-steps/scripts/rank.py)
+
+**Optional exception:** With the owner's approval, create `uncapped-rankers.txt` beside `card-budget.sqlite3`. List the full path to each approved `rank.py`, one per line. Use a regular file owned by the account running the script, with permissions `0600`. Keep it out of version control. Anyone who can run a listed script with a valid key can incur charges without a monthly ceiling. Remove a path to restore the default for that script. Usage records and duplicate checks still apply.
 
 ## Where the card appears
 
@@ -32,6 +36,8 @@ Ranking uses a short, shareable summary of the goal, result, completed work and 
 - **Handoffs and automated runs.** These skip the optional card. Dismiss, Skip or expiry ends the interaction.
 
 ## Install or update
+
+**Upgrading on macOS:** The ledger now lives at `~/OpenBot/Shared/tools/next-steps/card-budget.sqlite3`. If you used the old ledger under `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, pause ranking and transfer the existing ledger with a SQLite backup. Do not overwrite another ledger or start with an empty one. You need the original records to prevent duplicate calls. The Linux path has not changed.
 
 1. Copy the complete [next-steps folder](next-steps) into the workspace for each agent that should offer cards. Update an existing installation by replacing its skill files in place.
 
