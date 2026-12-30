@@ -1,7 +1,12 @@
-"""Prepare native Next steps card arguments for callers of the legacy helper path."""
+"""Build a ranked native card or verify the actual delivery against its local receipt."""
 
+from pathlib import Path
 import json
+import runpy
 import sys
+
+# Load the sibling by absolute path even when invoked with python -I.
+ranking = runpy.run_path(str(Path(__file__).with_name("rank.py")))
 
 
 def expected_surface(recipient, card):
@@ -14,9 +19,11 @@ def expected_surface(recipient, card):
     raise ValueError("Confirm the card state before offering next steps.")
 
 
-def check_delivery(recipient, card, surfaces):
+def check_delivery(recipient, card, surfaces, *, card_id=None, picker=None):
     """Check observable event order. Preparing arguments is not delivery."""
     expected = expected_surface(recipient, card)
+    if not isinstance(surfaces, list):
+        return "supply the observed surfaces"
     if "menu" in surfaces:
         return "unexpected HTML menu"
     if expected == "none":
@@ -27,36 +34,35 @@ def check_delivery(recipient, card, surfaces):
         return f"missing final {expected}"
     if surfaces.count(expected) != 1:
         return f"duplicate {expected}"
-    if expected == "next_steps" and ("answer" not in surfaces[:-1] or "card" in surfaces):
+    if expected == "next_steps" and surfaces != ["answer", "next_steps"]:
         return "expected an answer before the optional card alone"
+    if expected == "next_steps" and not ranking["verify_picker"](card_id, picker):
+        return "missing or mismatched Jev ranking or fallback receipt"
     return "ok"
 
 
-def render(recipient, card, drafts, scores=None, question="What would you like to do next?"):
+def render(recipient, card, drafts=None, scores=None, question="What would you like to do next?", **context):
+    """Legacy callers supply drafts. Caller-provided scores are never displayed."""
     surface = expected_surface(recipient, card)
     if surface != "next_steps":
         return {"surface": surface}
-    if not isinstance(drafts, list) or len(drafts) not in (2, 3):
-        raise ValueError("Provide two or three distinct, unranked choices.")
-    if any(not isinstance(s, str) or not s.strip() or len(s) > 600
-           or not s.isprintable() for s in drafts):
-        raise ValueError("Use brief, single-line choices.")
-    labels = [draft.strip() for draft in drafts]
-    if len(set(labels)) != len(labels):
-        raise ValueError("Use distinct choices.")
-    if not isinstance(question, str) or not question.strip():
-        raise ValueError("Provide the question in the recipient's language.")
-    return {"surface": surface, "tool": "openbot.ask_user", "arguments": {"questions": [{
-        "id": "next-steps", "header": "Next steps", "question": question.strip(),
-        "multiSelect": False, "options": [{"label": label} for label in labels],
-    }]}}
+    data = {"purpose": "suggestions", "steps": drafts, **context,
+            "recipient": recipient, "card": card, "question": question}
+    result = ranking["generate"](data, ("--ranked-card",))
+    if result.get("show") is False:
+        return {"surface": "none", **result}
+    return {"surface": surface, **result["delivery"], **result}
+
+
+def main():
+    request = json.load(sys.stdin)
+    if "surfaces" in request:
+        result = {"delivery": check_delivery(request["recipient"], request["card"], request["surfaces"],
+                                             card_id=request.get("card_id"), picker=request.get("picker"))}
+    else:
+        result = render(**request)
+    print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    request = json.load(sys.stdin)
-    if "surfaces" in request:
-        result = {"delivery": check_delivery(request["recipient"], request["card"], request["surfaces"])}
-    else:
-        result = render(request["recipient"], request["card"], request.get("drafts", []),
-                        question=request.get("question", "What would you like to do next?"))
-    print(json.dumps(result, ensure_ascii=False))
+    main()
