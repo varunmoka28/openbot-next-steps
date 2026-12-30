@@ -6,6 +6,8 @@ example-prompt: What are the next steps?
 
 # Next steps
 
+Check the shared switch first, as [RULE.md](RULE.md) describes. Stop here for optional cards when it is OFF or UNKNOWN, unless the owner listed this agent in `always-on`.
+
 For every ordinary owner-facing answer follow [RULE.md](RULE.md). Install once in one shared directory (Linux: `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, macOS: `~/OpenBot/Shared/tools/next-steps/`) and point every agent to that single `RULE.md`. Post the answer, run the shared scripts/rank.py --ranked-card once, open its exact native picker and check delivery with the shared menu.py and that picker. Only the shared generator can authorize an unscored fallback. Never write optional cards directly.
 
 Omit optional cards for other or unknown recipients, bots, handoffs and routines. Only the final responder opens the card. A choice is a new request and grants no approval. Do nothing on Dismiss, Skip, expiry or silence. No reminders or retries.

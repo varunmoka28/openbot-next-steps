@@ -25,6 +25,14 @@ The **agent writes the suggestions** using the work it just finished and what re
 
 Ranking uses a short, shareable summary of the goal, result, completed work and open work, plus the candidates. The card ID stays local. A shared ledger reserves budget before each call and prevents a second reservation for the same card. The supplied configuration budgets **US$0.05 per month across the installation**. If the summary is private, the key or ledger is unavailable, the budget cannot cover the call, or scoring fails, the picker labels the choices **unscored**. [Ranking implementation](next-steps/scripts/rank.py)
 
+**Optional exception to the limit:** the owner can create `uncapped-rankers.txt` beside `card-budget.sqlite3`, listing the full path of each approved `rank.py`, one per line. It must be a regular file owned by the account that runs the script, with permissions `0600`. Listed installations have no monthly ceiling, so their charges are not limited. Removing the line restores the limit. Usage records and duplicate checks still apply.
+
+## Turn cards on or off
+
+Cards are **ON by default**. Run the installed copy, `python3 -I <shared next-steps folder>/switch.py status|on|off` (for example `~/OpenBot/Shared/tools/next-steps/switch.py` on macOS), to read or change one setting for the installation. A copy run from a clone does not affect the installation. While it is OFF, no optional card is prepared and no optional-card Jev call is made. Required questions are not affected. To keep cards for chosen agents while OFF, list one agent ID per line in an `always-on` file beside the ledger.
+
+`state`, `always-on` and `uncapped-rankers.txt` are local settings. Keep them when you update and keep them out of version control.
+
 ## Where the card appears
 
 - **Direct chats, threads and channels.** The agent giving the final answer posts it first, then opens one card in the same conversation before the turn closes.
