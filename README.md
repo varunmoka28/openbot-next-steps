@@ -49,6 +49,6 @@ Ranking uses a short, shareable summary of the goal, result, completed work and 
 <details>
 <summary><b>An answer appeared without a card</b></summary>
 
-Check whether the reply was eligible and whether the responding agent has the skill and a native question tool. The agent must open its card before its turn closes. Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
+Check whether the reply was eligible and whether the responding agent has the skill and a native question tool. Running the Jev ranker or printing its picker is not delivery: the agent must call `openbot.ask_user` (or `AskUserQuestion` on Claude) with the returned picker before its turn closes, then pass the delivery check in `next-steps/scripts/menu.py`. Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
 
 </details>
