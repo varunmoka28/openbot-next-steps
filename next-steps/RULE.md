@@ -1,26 +1,34 @@
 # Next steps for the server owner
 
-This default applies to all current and future bots, including permanent, BMAD and task agents. Include it in each new bot’s instructions before its first reply to the server owner.
+Use this shared procedure in all current and future agents, including BMAD and task agents. It applies to short answers, recommendations and completed work in direct chats, threads and channels. Include this rule before a new agent first replies to the server owner. Install once in one shared directory (Linux: `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, macOS: `~/OpenBot/Shared/tools/next-steps/`) and reference it from the shared server rules so every agent uses the same files without per-agent copies.
 
-Every ordinary answer to the server owner ends with one native clickable question card. This includes short answers, recommendations and completed work in direct chats, threads and channels. In a channel only the bot delivering the final answer to the server owner opens it. Check the recipient and whether a real question or protected card is pending first.
+## Decide who should get a card
 
-1. Post the complete answer once, where the server owner asked, as visible text before opening the card. In a direct chat use a visible reply before the tool call. In an ordinary channel reply, post it as visible channel commentary in that turn, then open the card in the same channel and thread. On 29 Dec 2026 at 19:19 UTC, the channel recorded Heizou’s full answer as commentary at sequence 1478 and a native Next steps card with three choices at 1479, in the same turn. A terminal final message closes a turn. OpenBot also documents channel_result as terminal on an assigned or transferred task. Delivery of a card after channel_result is unverified. If a required result closes the only route, deliver the result and report the card limitation through the existing handoff. Never hold a required result for an optional choice, post twice or open a separate conversation for the card.
-2. Use the mandatory Jev ranking procedure below for eligible cards. The ranker's printed `picker` is only arguments, never a card. Display the returned choices by making exactly one native question-tool call: `openbot.ask_user` with `picker.questions` unchanged, or `AskUserQuestion` on Claude with the same question, labels and order. The turn is not finished until that call returned.
-3. Treat a choice or typed follow-up as a new request. A pick gives no approval to delete, install, send, make changes or take another protected action. Apply the usual approval flow separately. Skip, dismissal, expiry or silence ends the interaction. Do nothing and never repeat or chase it. Optional follow-ups need no separate review or reminder. Other bots and jobs keep working.
-4. For a required decision, ask the real question alone. A required approval, secret or payment uses its protected card alone. Existing routing, pauses and permissions apply to those requests. Urgent warnings and stops go through immediately.
-5. Omit optional cards on handoffs, agent-to-agent exchanges, routine runs, replies to others and unknown recipients, even if the server owner can see the conversation.
-6. Before ending an eligible turn, run the delivery check with the surfaces that actually happened, in this order: `answer` for the visible reply, `next_steps` for the native card tool call, `card` for a required card, `menu` for a drafted HTML menu.
+Only the final responder to a verified owner opens one optional card, in that exact conversation. Omit optional cards on handoffs, agent messages, routine runs, replies to others and unknown recipients, even if the server owner can see them. Pass urgent warnings and stops through immediately.
 
-   ```bash
-   python3 -I '<skill folder>/scripts/menu.py' <<'JSON'
-   {"recipient":"owner","card":"none","surfaces":["answer","next_steps"]}
-   JSON
-   ```
-
-   Only `"delivery":"ok"` closes the turn. `["answer"]` reports `missing final next_steps`: do not end on the answer. A Jev call, a printed picker, a drafted menu or a card in another conversation is not delivery. If the card tool is unavailable or refused, report the gap through the required route; never claim the card was delivered.
+A required question takes priority. Only the designated asker asks it, following the existing routing, notification and pause rules. Use the protected flow alone for approvals, secrets and payments. Ask for facts and genuine decisions directly. Never label optional follow-ups as required input to skip ranking. Never send a protected question to Jev.
 
 ## Mandatory Jev ranking
 
-For every eligible ordinary owner-facing card on the approved shared installation, call the installed `scripts/rank.py --ranked-card` once. Use the existing saved TYPESAFE_API_KEY. Give it three to eight distinct actions and a minimal, non-sensitive task summary. Supply recipient=owner, purpose=suggestions, card=none, question, steps, message, answer, done, open, safe_to_share=true and card_id in JSON on stdin. For card_id use the originating message ID. If it is absent from the prompt, look it up in this chat's history or this channel's history. Keep IDs local. Never substitute a fresh random ID on repeat delivery.
+1. Post the complete answer once before the card. In a channel use visible commentary in the same thread. A terminal final message or channel_result closes the turn, so use the card before closing when permitted. If a required result closes the only route, deliver it and report the gap through the existing handoff. Never hold a required result for a choice or open a separate conversation.
+2. Use the original human message ID for card_id. Recover it from this conversation's history if absent. For a channel use the originating request message ID, never a task, thread, agent or reply ID. If genuinely unavailable after lookup, pass JSON null. Keep IDs local. Never substitute a new ID or repeat a dismissed card.
+3. Set ranking_approved from the existing owner approval for this conversation and the shared cap. Reuse an applicable approval without asking again. Set it to false if absent, expired, out of scope or a no-spend instruction applies. A key, installation or request to fix routing grants no spending permission. Set safe_to_share to false unless it is safe to send all candidate labels and the minimal goal, result, done and open summaries. Exclude secrets, private data and raw transcripts. The question and source stay local.
+4. For an approved, shareable card with an ID, locate the saved TYPESAFE_API_KEY via openbot.list_api_keys. Use only its returned absolute path in the environment assignment below. Omit that assignment if unavailable or ineligible. Never display the value. Run the shared command once for every ordinary card, including a free fallback. Replace all placeholders and set both booleans to the actual decisions. Provide three to eight distinct actions without scores, numbering or Dismiss.
 
-Use the returned native picker: three actions with Jev scores out of 100 and Dismiss fourth, then open it as step 2 requires and pass the delivery check in step 6. If sharing is unsafe, a stable ID or key is unavailable, the shared monthly budget cannot cover the request, or scoring fails, use free unscored choices. No retries, top-ups or tests. Required approvals and internal messages keep their existing handling.
+```bash
+TYPESAFE_API_KEY="$(cat '<key path>')" python3 -I <next-steps-dir>/scripts/rank.py --ranked-card <<'JSON'
+{"recipient":"owner","purpose":"suggestions","card":"none","card_id":"<originating message ID>","ranking_approved":true,"safe_to_share":true,"question":"<short local question>","message":"<goal>","answer":"<result>","done":"<finished>","open":"<remaining>","steps":["<action A>","<action B>","<action C>"]}
+JSON
+```
+
+All actions are scored together in one capped Jev call. The top three show Jev scores out of 100 with Dismiss fourth. Only the generator may issue unscored choices for missing approval, restricted sharing, missing ID or key, budget or ledger limits, or a scoring failure. It records the reason locally. No retries, top-ups or tests. If show is false, do not open a second card. On a generation error, report the gap without inventing a substitute. Never use a handwritten picker, HTML, --direct, old local scripts or an extra provider call for optional suggestions.
+
+## Deliver and check
+
+Use exactly one native question call with the returned picker. For openbot.ask_user pass picker.questions unchanged, keeping the next-steps ID. For Claude AskUserQuestion use the same header, question, labels and order, short accurate descriptions and multiSelect false. Omit the ID. Let OpenBot number the choices. A printed picker or a Jev response alone delivers nothing.
+
+After the native call returns, run `python3 -I <next-steps-dir>/scripts/menu.py` with JSON on stdin. Supply recipient, card, card_id, surfaces and picker. Use the same card_id and pass the **actual** native tool arguments as picker, including its questions array. Claude may omit the ID and add option descriptions. The check matches the ID and picker to the Jev or fallback receipt. A list of surfaces alone cannot pass for optional cards.
+
+Record only observed surfaces in order. Use answer for visible text, next_steps for the native optional call, card for a required card and menu for HTML. An ordinary delivery has ["answer","next_steps"]. Only delivery "ok" confirms the check. Report a refusal, omission or mismatch through the existing route. Never retry a call or card to fix the record, or claim a card appeared without evidence.
+
+A pick or typed follow-up is a new request. It gives no permission to delete, install, send, pay or make changes. A paused step may be offered as a choice. Never ask the server owner in prose to type or repeat a command to restart it. Skip, Dismiss, expiry or silence ends the interaction. No reminders, extra review, orange question text or team pause for optional follow-ups.

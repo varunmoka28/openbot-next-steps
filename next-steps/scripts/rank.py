@@ -1,22 +1,17 @@
 #!/usr/bin/env python3
-"""Rank candidate next steps with TypeSafe Jev.
+"""Build a native picker. Every suggestion goes through the same Jev decision.
 
-stdin:  {"recipient": "owner", "purpose": "input" or "suggestions",
-         "message", "answer", "done", "open", "steps": [up to 8], "question"?: str}
-With a local question, also return "picker" for openbot.ask_user and the exact
-"delivery" tool call. Neither is a card until the tool call happens.
-Use --direct for a factual question with zero to four unranked options.
-The optional source agent's display name stays in the local question.
---drafts prints the html_render arguments for an editable What next? menu.
-Optional "prompts" parallel the short steps and stay local to OpenBot.
-The key comes from TYPESAFE_API_KEY. Without it the given order is kept.
+Only explicit, approved and shareable requests reserve a call. Keep the
+question, message ID, source and delivery evidence on this host.
 """
+from contextlib import closing
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-import sqlite3
-import html
+import hashlib
 import json
 import os
+import re
+import sqlite3
 import sys
 import unicodedata
 import urllib.error
@@ -37,7 +32,9 @@ def clip(text, limit):
 
 # All installed copies use the same pre-provisioned ledger. Opening with
 # mode=rw prevents a missing ledger from resetting the allowance.
-LEDGER = Path("/var/lib/openbot/OpenBot/Shared/tools/next-steps/card-budget.sqlite3")
+OPENBOT_HOME = Path.home() if sys.platform == "darwin" else Path("/var/lib/openbot")
+LEDGER = OPENBOT_HOME / "OpenBot/Shared/tools/next-steps/card-budget.sqlite3"
+RECEIPTS = LEDGER.parent / "ranking-receipts"
 MAX_REQUEST_TOKENS = 65536
 # $0.05 at $0.042 per million input tokens, rounded down.
 MONTHLY_TOKENS = 1190476
@@ -51,8 +48,10 @@ def reserve_card(card_id):
     month = now.strftime("%Y-%m")
     if (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
         raise ValueError("Month rollover")
-    with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+    with closing(sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM cards WHERE id=?", (card_id,)).fetchone():
+            raise sqlite3.IntegrityError("Already reserved")
         total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
         if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
             raise ValueError("Monthly budget")
@@ -62,7 +61,7 @@ def reserve_card(card_id):
 def settle_card(card_id, tokens):
     # Unknown usage (including a timeout) retains the full reservation.
     if type(tokens) is int and 0 < tokens <= MAX_REQUEST_TOKENS:
-        with sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True) as db:
+        with closing(sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True)) as db, db:
             db.execute("UPDATE cards SET tokens=? WHERE id=?", (tokens, card_id))
 
 
@@ -97,20 +96,25 @@ def rank(data, key):
     )
     with urllib.request.urlopen(request, timeout=8) as response:
         reply = json.load(response)
-    scored = sorted(((float(reply["answers"][n]["score"]), s) for n, s in zip(names, steps)), key=lambda p: -p[0])
+    values = [reply["answers"][n]["score"] for n in names]
+    if any(isinstance(v, bool) for v in values):
+        raise ValueError("Invalid Jev score")
+    scored = sorted(zip(map(float, values), steps), key=lambda p: -p[0])
     if not all(0 <= score <= len(LEVELS) - 1 for score, _ in scored):
         raise ValueError("Invalid Jev score")
     top = scored[:3]
     percent = [round(score * 100 / (len(LEVELS) - 1)) for score, _ in top]
-    return [s for _, s in top], percent, reply.get("usage", {}).get("input_tokens")
+    usage = reply.get("usage")
+    tokens = usage.get("input_tokens") if isinstance(usage, dict) else None
+    return [s for _, s in top], percent, tokens
 
 
-def picker(question, result, *, direct=False, ranked_card=False):
+def picker(question, result, *, direct=False):
     """OpenBot numbers the choices and uses the question for the sidebar preview."""
     options = []
     for i, step in enumerate(result["steps"]):
-        label = f"{step} ({result['scores'][i]})" if result["scored"] else step
-        if ranked_card:
+        label = step
+        if not direct:
             label = (f"{step} (Jev {result['scores'][i]}/100)" if result["scored"]
                      else f"{step} (unscored)")
         options.append({"label": label})
@@ -135,31 +139,153 @@ def visible(text, limit):
     return value
 
 
-def draft_menu(result, prompts):
-    """Keep the text being inserted separate from the number, label and score."""
-    rows = []
-    for i, label in enumerate(result["steps"]):
-        score = f'<small>Jev {result["scores"][i]}/100</small>' if result["scored"] else ''
-        prompt = html.escape(prompts[label], quote=True)
-        rows.append(f'<button title="{prompt}"><kbd>{i+1}</kbd>{html.escape(label)}{score}</button>')
-    page = """<!doctype html><meta charset=utf-8><style>body{margin:0;font:14px/1.35 var(--font-sans,sans-serif)}summary,button{cursor:pointer;padding:9px;border-radius:10px}summary,button{background:#1C7ED62E!important;border:1px solid #1C7ED6!important;margin-bottom:6px;box-sizing:border-box}summary:hover,button:hover,button:focus-visible{background:#1C7ED652!important}summary{font-weight:600}small{float:right;color:var(--muted-foreground);font-weight:400}button{background:none;color:inherit;font:inherit;border:0;text-align:left;width:100%;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}button small{margin-left:auto}button:hover,summary:hover,button:focus-visible{background:var(--muted)}kbd{color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:2px 7px}button:last-child{color:var(--muted-foreground)}textarea{width:96%;font:inherit}</style><details><summary>What next?</summary>""" + ''.join(rows) + """<button><kbd>4</kbd>Dismiss</button></details><script>
-const d=document.querySelector('details'),b=d.querySelectorAll('button');let busy=false;
-async function pick(i){
- if(!d.open||busy)return;
- if(i===3){d.open=false;return}
- busy=true;const t=b[i].title;
- try{if(typeof window.openbotPage?.sendMessage!=='function')throw Error();await window.openbotPage.sendMessage(t);d.open=false}
- catch{const a=document.createElement('textarea');a.rows=3;a.readOnly=true;a.value=t;d.after('Copy this draft into chat',a);a.select();d.remove()}
- busy=false
-}
-b.forEach((v,i)=>v.onclick=()=>pick(i));
-d.onkeydown=e=>{
- if(e.isComposing||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
- if(!d.open&&e.key==='1'){d.open=true;return}
- if(d.open&&['Escape','0','1','2','3','4'].includes(e.key)){e.preventDefault();pick('123'.includes(e.key)?Number(e.key)-1:3)}
-}
-</script>"""
-    return {"title": "What next?", "html": page}
+def stable_id(value):
+    if isinstance(value, str) and value.isprintable() and 0 < len(value.strip()) <= 200:
+        return value.strip()
+    return None
+
+
+def digest(obj):
+    encoded = json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def receipt_path(card_id, native):
+    # No substitute message ID. With no ID, only an unscored picker can be recorded.
+    return RECEIPTS / (digest(["id", card_id]) if card_id else digest(["no-id", native]))
+
+
+def verify_picker(card_id, native):
+    """Match the actual question and ordered labels to the local ranking decision."""
+    card_id = stable_id(card_id)
+    if not isinstance(native, dict):
+        return False
+    try:
+        # Claude assigns its own ID and adds a description to each option.
+        # Compare the native header, question, single-select mode and ordered labels.
+        item, = native["questions"]
+        item = dict(item)
+        if item.get("multiSelect") is False:
+            item.pop("multiSelect")
+        if "id" not in item:
+            item["id"] = "next-steps"
+            item["options"] = [{k: v for k, v in opt.items() if k != "description"}
+                               for opt in item["options"]]
+        native = {**native, "questions": [item]}
+        record = json.loads(receipt_path(card_id, native).read_text())
+        return (isinstance(record, dict) and record.get("picker") == digest(native)
+                and ((record.get("outcome") == "jev" and card_id is not None)
+                     or (record.get("outcome") == "unscored" and bool(record.get("reason")))))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
+def decide(data, card_id):
+    """Never use key availability as permission. A failure never causes a second call."""
+    def fallback(reason):
+        return {"scored": False, "steps": data["steps"][:3], "why": reason}
+
+    if type(data.get("ranking_approved")) is not bool or type(data.get("safe_to_share")) is not bool:
+        raise SystemExit("Confirm existing approval and sharing status before generating a card.")
+    if data["ranking_approved"] is not True:
+        return fallback("no applicable approval")
+    if data["safe_to_share"] is not True:
+        return fallback("sharing restricted")
+    if not card_id:
+        return fallback("no stable message ID")
+    key = os.environ.get("TYPESAFE_API_KEY", "").strip()
+    if not key or key == "[redacted]":
+        return fallback("key unavailable")
+    if any(not isinstance(data.get(k), str) for k in ("message", "answer", "done", "open")) or not (
+            data["message"].strip() and data["answer"].strip()):
+        raise SystemExit("Supply a brief goal, result, done and open fields before ranking.")
+    try:
+        reserve_card(card_id)
+    except sqlite3.IntegrityError:
+        return {"show": False, "why": "already reserved"}
+    except ValueError as exc:
+        return fallback(str(exc))
+    except sqlite3.Error:
+        return fallback("budget ledger unavailable")
+    try:
+        best, scores, tokens = rank(data, key)
+    except urllib.error.HTTPError as exc:
+        return fallback(f"Jev HTTP {exc.code}")
+    except Exception:
+        return fallback("Jev unavailable or invalid reply")
+    result = {"scored": True, "steps": best, "scores": scores, "why": ""}
+    if type(tokens) is int:
+        result["input_tokens"] = tokens
+    try:
+        settle_card(card_id, tokens)
+    except sqlite3.Error:
+        result["budget"] = "full reservation retained"
+    return result
+
+
+def generate(data, mode=()):
+    """The only entry point for both current and legacy suggestion generators."""
+    mode = tuple(mode)
+    if not isinstance(data, dict) or data.get("recipient") != "owner":
+        return {"show": False}
+    optional = data.get("purpose") == "suggestions"
+    if optional:
+        if data.get("card") != "none" or mode not in ((), ("--ranked-card",), ("--drafts",)):
+            return {"show": False}
+        if "card_id" not in data:
+            raise SystemExit("Recover the originating card_id from history, or pass null if unavailable.")
+    elif (data.get("purpose") != "input" or data.get("card", "waiting") != "waiting"
+          or mode not in ((), ("--direct",))):
+        return {"show": False}
+
+    raw = data.get("steps")
+    if not isinstance(raw, list):
+        raise SystemExit("Supply a list of steps.")
+    steps = [visible(step, 114) for step in raw]
+    unique = {step.casefold() for step in steps}
+    if (len(unique) != len(steps) or "dismiss" in unique
+            or any(len(step.encode("utf-16-le")) > 228 for step in steps)
+            or any(re.search(r"\((?:jev\s+\d+\s*/\s*100|unscored)\)$", step) for step in unique)):
+        raise SystemExit("Use distinct short choices. Leave out scores and Dismiss.")
+    default = "What would you like to do next?" if mode == ("--drafts",) else None
+    question = visible(data.get("question", default), 2000)
+    if "source_agent" in data:
+        question = visible(data["source_agent"], 80) + " · " + question
+    if len(question.encode("utf-16-le")) > 4000:
+        raise SystemExit("Shorten the question, including its source.")
+
+    direct = not optional and (mode == ("--direct",) or len(steps) < 3)
+    if direct:
+        if len(steps) > 4:
+            raise SystemExit("Use at most four direct choices.")
+        result = {"scored": False, "steps": steps, "why": "direct question"}
+    else:
+        if not 3 <= len(steps) <= 8:
+            raise SystemExit("Supply 3 to 8 distinct actions for ranking.")
+        card_id = stable_id(data.get("card_id"))
+        if optional and card_id and receipt_path(card_id, None).exists():
+            return {"show": False, "why": "already prepared"}
+        result = decide({**data, "steps": steps}, card_id)
+        if result.get("show") is False:
+            return result
+
+    native = picker(question, result, direct=direct)
+    if optional:
+        # Keep no question text, candidate labels, keys or raw IDs in the receipt.
+        record = {"picker": digest(native), "outcome": "jev" if result["scored"] else "unscored",
+                  "reason": result["why"]}
+        try:
+            RECEIPTS.mkdir(mode=0o700, exist_ok=True)
+            with receipt_path(card_id, native).open("x", encoding="utf-8") as file:
+                json.dump(record, file)
+        except FileExistsError:
+            if card_id or not verify_picker(None, native):
+                return {"show": False, "why": "already prepared"}
+        except OSError:
+            return {"show": False, "why": "ranking evidence unavailable"}
+    result["picker"] = native
+    result["delivery"] = {"tool": "openbot.ask_user", "arguments": native}
+    return result
 
 
 def main():
@@ -167,76 +293,7 @@ def main():
         data = json.load(sys.stdin)
     except (ValueError, UnicodeError):
         raise SystemExit("Supply one JSON object. No ranking requested.")
-    mode = sys.argv[1:]
-    drafts = mode == ["--drafts"]
-    direct = mode == ["--direct"]
-    ranked_card = mode == ["--ranked-card"]
-    # The caller determines the audience from the conversation, never from draft text.
-    # Fail closed before looking up a key, contacting Jev, or building a picker.
-    if (mode not in ([], ["--drafts"], ["--direct"], ["--ranked-card"])
-            or not isinstance(data, dict) or data.get("recipient") != "owner"
-            or data.get("purpose") != ("suggestions" if drafts or ranked_card else "input")
-            or (ranked_card and data.get("card") != "none")
-            or (drafts and "question" in data)
-            or (not drafts and data.get("question") is None)):
-        print(json.dumps({"show": False}))
-        return
-    if not isinstance(data.get("steps"), list):
-        raise SystemExit("Supply a list of steps.")
-    steps = [visible(step, 114) for step in data["steps"]]
-    unique = {step.casefold() for step in steps}
-    if (len(unique) != len(steps) or "dismiss" in unique
-            or any(len(step.encode("utf-16-le")) > 228 for step in steps)):
-        raise SystemExit("Use distinct short choices. Leave out Dismiss.")
-    question = None
-    if not drafts:
-        question = visible(data["question"], 2000)
-        if "source_agent" in data:
-            question = visible(data["source_agent"], 80) + " · " + question
-        if len(question.encode("utf-16-le")) > 4000:
-            raise SystemExit("Shorten the question, including its source.")
-        if direct or (not ranked_card and len(steps) < 3):
-            if len(steps) > 4:
-                raise SystemExit("Use at most four direct choices.")
-            result = {"scored": False, "steps": steps, "why": "direct question"}
-            result["picker"] = picker(question, result, direct=True)
-            result["delivery"] = {"tool": "openbot.ask_user", "arguments": result["picker"]}
-            print(json.dumps(result, ensure_ascii=False))
-            return
-    if not 3 <= len(steps) <= 8:
-        raise SystemExit("Use 3 to 8 actions for a ranked menu.")
-    data["steps"] = steps
-    if drafts:
-        raw = data.get("prompts", steps)
-        if not isinstance(raw, list) or len(steps) != len(raw):
-            raise SystemExit("Match one draft to each step.")
-        values = [visible(s, 600) for s in raw]
-        if len({s.casefold() for s in values}) != len(steps) or any(s.startswith("/") for s in values):
-            raise SystemExit("Use distinct conversational drafts, without slash commands.")
-        prompts = dict(zip(steps, values))
-    key = os.environ.get("TYPESAFE_API_KEY", "").strip()
-    result = {"scored": False, "steps": steps[:3], "why": "no TYPESAFE_API_KEY"}
-    if key and steps:
-        try:
-            if ranked_card:
-                if data.get("safe_to_share") is not True:
-                    raise ValueError("No shareable summary")
-                reserve_card(data.get("card_id"))
-            best, scores, tokens = rank(data, key)
-            if ranked_card:
-                settle_card(data["card_id"], tokens)
-            result = {"scored": True, "steps": best, "scores": scores, "why": "", "input_tokens": tokens}
-        except urllib.error.HTTPError as error:
-            result["why"] = f"HTTP {error.code}"
-        except Exception as error:  # ranking is optional, the steps still go out
-            result["why"] = type(error).__name__
-    if drafts:
-        print(json.dumps(draft_menu(result, prompts), ensure_ascii=False))
-        return
-    if question is not None:
-        result["picker"] = picker(question.strip(), result, ranked_card=ranked_card)
-        result["delivery"] = {"tool": "openbot.ask_user", "arguments": result["picker"]}
-    print(json.dumps(result, ensure_ascii=False))
+    print(json.dumps(generate(data, sys.argv[1:]), ensure_ascii=False))
 
 
 if __name__ == "__main__":

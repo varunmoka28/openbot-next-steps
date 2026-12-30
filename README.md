@@ -33,22 +33,24 @@ Ranking uses a short, shareable summary of the goal, result, completed work and 
 
 ## Install or update
 
-1. Copy the complete [next-steps folder](next-steps) into the workspace for each agent that should offer cards. Update an existing installation by replacing its skill files in place.
+Install once in a single shared directory so every agent reads the same rule and runs the same scripts without per-agent copies or version drift.
 
-   | Agent runtime | Destination |
+1. Copy the complete [next-steps folder](next-steps) once into OpenBot’s shared tools directory:
+
+   | Platform | Shared destination |
    |---|---|
-   | Codex | `.agents/skills/next-steps/` |
-   | Claude | `.claude/skills/next-steps/` |
+   | Linux server | `/var/lib/openbot/OpenBot/Shared/tools/next-steps/` |
+   | macOS | `~/OpenBot/Shared/tools/next-steps/` |
 
-2. Add the delivery instruction to the agent’s standing instructions.
+2. Reference that single `RULE.md` once in OpenBot’s shared server rules (`OpenBot/Shared/agent-rules.md`):
 
-   > After each ordinary answer to the server owner, use the installed Next Steps skill to open one native card in the same chat, thread or channel. Give required questions and approvals priority.
+   > After each ordinary answer to the server owner, follow `OpenBot/Shared/tools/next-steps/RULE.md`: run `scripts/rank.py --ranked-card` once with `card_id`, `ranking_approved`, and `safe_to_share`, open one native card (`openbot.ask_user` or `AskUserQuestion`) with the returned picker, and verify delivery with `scripts/menu.py` passing `card_id` and `picker`. Give required questions and protected cards priority.
 
-3. For scored cards, the installation needs its approved TypeSafe key, a provisioned shared budget ledger, and access to a native question tool. The skill documents the input and fallback behavior. [Jev setup](next-steps/SKILL.md#mandatory-jev-ranking)
+3. For scored cards, provision a shared SQLite ledger (`card-budget.sqlite3` with table `cards(id TEXT PRIMARY KEY NOT NULL, month TEXT NOT NULL, tokens INTEGER NOT NULL CHECK(tokens BETWEEN 1 AND 65536))`), configure the approved `TYPESAFE_API_KEY`, and ensure access to a native question tool. Local content-free receipts are stored in `ranking-receipts/` beside the ledger so `scripts/menu.py` verifies that the delivered picker matches the ranking or fallback decision. [Delivery rules](next-steps/RULE.md)
 
 <details>
 <summary><b>An answer appeared without a card</b></summary>
 
-Check whether the reply was eligible and whether the responding agent has the skill and a native question tool. Running the Jev ranker or printing its picker is not delivery: the agent must call `openbot.ask_user` (or `AskUserQuestion` on Claude) with the returned picker before its turn closes, then pass the delivery check in `next-steps/scripts/menu.py`. Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
+Check whether the reply was eligible, whether the agent read the shared `RULE.md`, and whether it has a native question tool. Running the Jev ranker or printing its picker is not delivery: the agent must call `openbot.ask_user` (or `AskUserQuestion` on Claude) with the returned picker before its turn closes, then pass the receipt-verified delivery check in `scripts/menu.py` (`card_id`, `surfaces`, and actual `picker`). Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
 
 </details>
