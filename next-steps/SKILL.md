@@ -42,6 +42,23 @@ Before calling Jev, check whether the owner has already approved ranking for thi
 
    If OpenBot says the picker closed without an answer, including when a new message displaced it, handle the new message first. In that same chat or thread, check for a later answer, a dismissal, another open card or an earlier retry. Only if the decision is still needed and none of those applies, show the original `picker` once more at the end of that turn. Reuse its exact labels, order and scores with the native tool from step 3. Do not rerun Jev, send another alert, start a new turn or retry a retry. If only the question survived a restart, ask that question alone once for a still-blocked job without inventing options or scores. Never repeat a protected confirmation this way.
 
+## Delivery gate
+
+A printed `picker` is only arguments: running the ranker delivers nothing. After the visible answer and the ranking call, make exactly one native question-tool call with the returned picker unchanged:
+
+- Other than Claude: `openbot.ask_user(picker)`, that is `{"questions": [ … ]}` from the JSON, keeping the `next-steps` ID, header, question, label order and scores. In a Code Mode runtime, `tools.openbot.ask_user(picker)`.
+- Claude with 2–4 options: `AskUserQuestion` with the same question, labels and order and `multiSelect` false. Omit the ID.
+
+`rank.py` also prints `delivery` with the exact tool name and arguments to pass. The turn ends only after that call returns. Before closing it, check the surfaces that actually happened:
+
+```bash
+python3 -I '<skill folder>/scripts/menu.py' <<'JSON'
+{"recipient":"owner","card":"none","surfaces":["answer","next_steps"]}
+JSON
+```
+
+Only `"delivery":"ok"` closes the turn. `["answer"]` reports `missing final next_steps`, so do not end on the answer. A Jev call, a printed picker, a drafted menu, a card in another conversation or a claim in prose is not delivery. If no compatible tool is available, keep the job paused and report the gap through the required route.
+
 ## Limits
 
 Scores rank suggestions only. All existing identity, approval and safety checks still apply. A forwarded button label alone does not establish who clicked.
@@ -58,6 +75,6 @@ TYPESAFE_API_KEY="[redacted]" python3 -I '<skill folder>/scripts/rank.py' --rank
 JSON
 ```
 
-Set `safe_to_share` to `false` if the summary is unsafe to share; nothing is then sent. Open one card from the returned `picker`: on Claude use `AskUserQuestion` with the same question, labels and order and `multiSelect` false; otherwise pass `picker` unchanged to `openbot.ask_user`.
+Set `safe_to_share` to `false` if the summary is unsafe to share; nothing is then sent. Open one card from the returned `picker` as the [delivery gate](#delivery-gate) requires.
 
 Use the returned native picker: three actions with Jev scores out of 100 and Dismiss fourth. If sharing is unsafe, a stable ID or key is unavailable, the shared monthly budget cannot cover the request, or scoring fails, use free unscored choices. No retries, top-ups or tests. Required approvals and internal messages keep their existing handling.

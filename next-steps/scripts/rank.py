@@ -3,7 +3,8 @@
 
 stdin:  {"recipient": "owner", "purpose": "input" or "suggestions",
          "message", "answer", "done", "open", "steps": [up to 8], "question"?: str}
-With a local question, also return "picker" for openbot.ask_user.
+With a local question, also return "picker" for openbot.ask_user and the exact
+"delivery" tool call. Neither is a card until the tool call happens.
 Use --direct for a factual question with zero to four unranked options.
 The optional source agent's display name stays in the local question.
 --drafts prints the html_render arguments for an editable What next? menu.
@@ -199,6 +200,7 @@ def main():
                 raise SystemExit("Use at most four direct choices.")
             result = {"scored": False, "steps": steps, "why": "direct question"}
             result["picker"] = picker(question, result, direct=True)
+            result["delivery"] = {"tool": "openbot.ask_user", "arguments": result["picker"]}
             print(json.dumps(result, ensure_ascii=False))
             return
     if not 3 <= len(steps) <= 8:
@@ -233,6 +235,7 @@ def main():
         return
     if question is not None:
         result["picker"] = picker(question.strip(), result, ranked_card=ranked_card)
+        result["delivery"] = {"tool": "openbot.ask_user", "arguments": result["picker"]}
     print(json.dumps(result, ensure_ascii=False))
 
 
