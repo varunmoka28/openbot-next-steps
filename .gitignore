@@ -1,0 +1,6 @@
+state
+always-on
+uncapped-rankers.txt
+*.sqlite3
+ranking-receipts/
+__pycache__/

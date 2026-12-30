@@ -2,6 +2,14 @@
 
 Use this shared procedure in all current and future agents, including BMAD and task agents. It applies to short answers, recommendations and completed work in direct chats, threads and channels. Include this rule before a new agent first replies to the server owner. Install once in one shared directory (Linux: `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, macOS: `~/OpenBot/Shared/tools/next-steps/`) and reference it from the shared server rules so every agent uses the same files without per-agent copies.
 
+## Check the shared switch first
+
+Run `python3 -I <next-steps-dir>/switch.py status` before preparing an optional card. ON is the default. When it prints OFF or UNKNOWN, send the normal answer only: no optional card and no Jev call. Required questions, approvals, secrets and payments are not affected.
+
+Change the switch only when the owner asks: `switch.py on` or `switch.py off`. Likewise, never create or edit `always-on` or `uncapped-rankers.txt` unless the owner asks. Both keep the installation and its records.
+
+The owner may name agents that keep cards while the switch is OFF. List one agent ID per line in a local `always-on` file in the shared directory. A listed agent skips the OFF stop and follows the rest of this rule. Pass its `agent_id` in the ranking input, or run the command from that agent's own folder.
+
 ## Decide who should get a card
 
 Only the final responder to a verified owner opens one optional card, in that exact conversation. Omit optional cards on handoffs, agent messages, routine runs, replies to others and unknown recipients, even if the server owner can see them. Pass urgent warnings and stops through immediately.
@@ -12,7 +20,7 @@ A required question takes priority. Only the designated asker asks it, following
 
 1. Post the complete answer once before the card. In a channel use visible commentary in the same thread. A terminal final message or channel_result closes the turn, so use the card before closing when permitted. If a required result closes the only route, deliver it and report the gap through the existing handoff. Never hold a required result for a choice or open a separate conversation.
 2. Use the original human message ID for card_id. Recover it from this conversation's history if absent. For a channel use the originating request message ID, never a task, thread, agent or reply ID. If genuinely unavailable after lookup, pass JSON null. Keep IDs local. Never substitute a new ID or repeat a dismissed card.
-3. Set ranking_approved from the existing owner approval for this conversation and the shared cap. Reuse an applicable approval without asking again. Set it to false if absent, expired, out of scope or a no-spend instruction applies. A key, installation or request to fix routing grants no spending permission. Set safe_to_share to false unless it is safe to send all candidate labels and the minimal goal, result, done and open summaries. Exclude secrets, private data and raw transcripts. The question and source stay local.
+3. Set ranking_approved from the existing owner approval for this conversation and the spending limit (the shared cap, or the owner's recorded exception). Reuse an applicable approval without asking again. Set it to false if absent, expired, out of scope or a no-spend instruction applies. A key, installation or request to fix routing grants no spending permission. Set safe_to_share to false unless it is safe to send all candidate labels and the minimal goal, result, done and open summaries. Exclude secrets, private data and raw transcripts. The question and source stay local.
 4. For an approved, shareable card with an ID, locate the saved TYPESAFE_API_KEY via openbot.list_api_keys. Use only its returned absolute path in the environment assignment below. Omit that assignment if unavailable or ineligible. Never display the value. Run the shared command once for every ordinary card, including a free fallback. Replace all placeholders and set both booleans to the actual decisions. Provide three to eight distinct actions without scores, numbering or Dismiss.
 
 ```bash
@@ -21,7 +29,7 @@ TYPESAFE_API_KEY="$(cat '<key path>')" python3 -I <next-steps-dir>/scripts/rank.
 JSON
 ```
 
-All actions are scored together in one capped Jev call. The top three show Jev scores out of 100 with Dismiss fourth. Only the generator may issue unscored choices for missing approval, restricted sharing, missing ID or key, budget or ledger limits, or a scoring failure. It records the reason locally. No retries, top-ups or tests. If show is false, do not open a second card. On a generation error, report the gap without inventing a substitute. Never use a handwritten picker, HTML, --direct, old local scripts or an extra provider call for optional suggestions.
+All actions are scored together in one Jev call. The top three show Jev scores out of 100 with Dismiss fourth. Only the generator may issue unscored choices for missing approval, restricted sharing, missing ID or key, budget or ledger limits, or a scoring failure. It records the reason locally. No retries, top-ups or tests. If show is false, do not open a second card. On a generation error, report the gap without inventing a substitute. Never use a handwritten picker, HTML, --direct, old local scripts or an extra provider call for optional suggestions.
 
 ## Deliver and check
 

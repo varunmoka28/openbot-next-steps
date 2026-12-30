@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import sys
 import unicodedata
 import urllib.error
@@ -40,21 +41,62 @@ MAX_REQUEST_TOKENS = 65536
 MONTHLY_TOKENS = 1190476
 
 
+def always_on(agent_id=None):
+    """Owner exception: agents listed in always-on keep cards while the shared switch is OFF."""
+    try:
+        listed = set((LEDGER.parent / "always-on").read_text().split())
+        parts = Path.cwd().parts
+    except (OSError, ValueError):
+        return False
+    here = parts[parts.index("Agents") + 1] if "Agents" in parts[:-1] else None
+    return (agent_id or here) in listed
+
+
+def switched_off():
+    """A missing state file means ON. Any other content than ON means OFF."""
+    try:
+        return (LEDGER.parent / "state").read_bytes() != b"ON\n"
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def uncapped_installation():
+    """Owner exception to the monthly limit, read from a private local file, never from a card."""
+    try:
+        fd = os.open(LEDGER.parent / "uncapped-rankers.txt", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        raise ValueError("Unsafe ranking policy")
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError("Unsafe ranking policy")
+        with os.fdopen(fd, encoding="utf-8", closefd=False) as approvals:
+            return str(Path(__file__).absolute()) in approvals.read().splitlines()
+    finally:
+        os.close(fd)
+
+
 def reserve_card(card_id):
     """Commit the worst-case charge before dispatch, once per owner turn."""
     if not isinstance(card_id, str) or not 1 <= len(card_id) <= 200:
         raise ValueError("Missing stable card ID")
     now = datetime.now(timezone.utc)
     month = now.strftime("%Y-%m")
-    if (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
+    uncapped = uncapped_installation()
+    if not uncapped and (now + timedelta(minutes=2)).strftime("%Y-%m") != month:
         raise ValueError("Month rollover")
     with closing(sqlite3.connect(LEDGER.as_uri() + "?mode=rw", uri=True)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM cards WHERE id=?", (card_id,)).fetchone():
             raise sqlite3.IntegrityError("Already reserved")
-        total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
-        if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
-            raise ValueError("Monthly budget")
+        if not uncapped:
+            total, = db.execute("SELECT COALESCE(SUM(tokens),0) FROM cards WHERE month=?", (month,)).fetchone()
+            if total + MAX_REQUEST_TOKENS > MONTHLY_TOKENS:
+                raise ValueError("Monthly budget")
         db.execute("INSERT INTO cards VALUES (?,?,?)", (card_id, month, MAX_REQUEST_TOKENS))
 
 
@@ -234,6 +276,9 @@ def generate(data, mode=()):
             return {"show": False}
         if "card_id" not in data:
             raise SystemExit("Recover the originating card_id from history, or pass null if unavailable.")
+        # Honor the shared pause even for a caller with stale instructions.
+        if switched_off() and not always_on(data.get("agent_id")):
+            return {"show": False, "why": "Next steps is off"}
     elif (data.get("purpose") != "input" or data.get("card", "waiting") != "waiting"
           or mode not in ((), ("--direct",))):
         return {"show": False}
