@@ -8,7 +8,7 @@ example-prompt: What are the next steps?
 
 Check the shared switch first, as [RULE.md](RULE.md) describes. Stop here for optional cards when it is OFF or UNKNOWN, unless the owner listed this agent in `always-on`.
 
-For every ordinary owner-facing answer follow [RULE.md](RULE.md). Install once in one shared directory (Linux: `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, macOS: `~/OpenBot/Shared/tools/next-steps/`) and point every agent to that single `RULE.md`. Run the shared scripts/rank.py --ranked-card once, post the answer, with the bar from step 1 of the ranking rule if a picker came back, open the exact native picker and check delivery with the shared menu.py and that picker. Only the shared generator can authorize an unscored fallback. Never write optional cards directly.
+For every ordinary owner-facing answer follow [RULE.md](RULE.md). Install once in one shared directory (Linux: `/var/lib/openbot/OpenBot/Shared/tools/next-steps/`, macOS: `~/OpenBot/Shared/tools/next-steps/`) and point every agent to that single `RULE.md`. Post the answer, run the shared scripts/rank.py --ranked-card once, open its exact native picker and check delivery with the shared menu.py and that picker. Only the shared generator can authorize an unscored fallback. Never write optional cards directly.
 
 Omit optional cards for other or unknown recipients, bots, handoffs and routines. Only the final responder opens the card. A choice is a new request and grants no approval. Do nothing on Dismiss, Skip, expiry or silence. No reminders or retries.
 
@@ -30,8 +30,8 @@ For required input use the procedure below. Approval, secret and payment flows a
    If the owner explicitly requested ranking for a decision with three to eight actions, use the same approval, ID, sharing, key and budget checks as in RULE.md. Use the full ranking request there with purpose input, card waiting and no mode flag. Never rank a protected question.
 3. Check the returned question. Ranked pickers have three actions and Dismiss last. Direct questions keep the real options and OpenBot's Skip. Send exactly one native question as the final item, with the header `Next steps`. Let OpenBot add numbers.
 
-   - On Claude with 2–4 options, use `AskUserQuestion`. Copy the question, labels, order and scores exactly, include a short accurate description per option and set `multiSelect` to false. Omit the ID. OpenBot assigns it.
-   - Otherwise use `openbot.ask_user` with the returned `picker` unchanged, including its `next-steps` ID. For a typed answer or a single choice, use this tool through the built-in catalog if listed there. Never invent options. If no compatible tool is available, keep the job paused and report the gap through the required route.
+   - Use `openbot.ask_user`, on Claude too, through the built-in catalog where it is not a direct tool. Pass the returned `picker` unchanged, including its `next-steps` ID, without descriptions: the tablet app shows every described choice twice.
+   - `AskUserQuestion` is only for places without `openbot.ask_user`. Copy the question, labels, order and scores exactly and omit the ID. Never invent options. If no compatible tool is available, keep the job paused and report the gap through the required route.
 4. OpenBot shows a pending request under **Needs you** in the sidebar or as a question mark on an existing pin. Opening the row only means the user has seen the request. Never treat a click on the row, a read mark or a missing badge as an answer. Leave a `waiting` request open. Never repeat a request just to restore its badge. A new message, restart or expiry can close it.
 5. Match an explicit option selection, a quoted late answer or an unambiguous typed choice to that exact request. Follow only the chosen action within existing authority. Dismiss, Skip, expiry or silence grants no permission. A job that requires the user's answer stays paused. Never repeat after Dismiss, Skip, a refusal or a stop.
 
