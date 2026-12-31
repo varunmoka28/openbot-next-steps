@@ -1,6 +1,9 @@
 state
 always-on
 uncapped-rankers.txt
+owner-id
+question-trial.jsonl
+pick-record.jsonl
 *.sqlite3
 ranking-receipts/
 __pycache__/

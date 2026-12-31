@@ -33,6 +33,8 @@ Cards are **ON by default**. Run the installed copy, `python3 -I <shared next-st
 
 `state`, `always-on` and `uncapped-rankers.txt` are local settings. Keep them when you update and keep them out of version control.
 
+**Measuring picks and missing cards:** run `python3 -I <shared next-steps folder>/scripts/measure.py picks|missing` on demand (read-only against `openbot.db`); `missing` reads the owner member ID from `--owner-id` or a local mode-`0600` one-line `owner-id` file beside the ledger.
+
 ## Where the card appears
 
 - **Direct chats, threads and channels.** The agent giving the final answer posts it first, then opens one card in the same conversation before the turn closes.
