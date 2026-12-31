@@ -54,13 +54,13 @@ Install once in a single shared directory so every agent reads the same rule and
 
 2. Reference that single `RULE.md` once in OpenBot’s shared server rules (`OpenBot/Shared/agent-rules.md`):
 
-   > With each ordinary answer to the server owner, follow `OpenBot/Shared/tools/next-steps/RULE.md`: run `scripts/rank.py --ranked-card` once with `card_id`, `ranking_approved`, and `safe_to_share`, open one native card (`openbot.ask_user` or `AskUserQuestion`) with the returned picker, and verify delivery with `scripts/menu.py` passing `card_id` and `picker`. Give required questions and protected cards priority.
+   > After each ordinary answer to the server owner, follow `OpenBot/Shared/tools/next-steps/RULE.md`: run `scripts/rank.py --ranked-card` once with `card_id`, `ranking_approved`, and `safe_to_share`, open one native card (`openbot.ask_user`, without descriptions) with the returned picker, and verify delivery with `scripts/menu.py` passing `card_id` and `picker`. Give required questions and protected cards priority.
 
 3. For scored cards, provision a shared SQLite ledger (`card-budget.sqlite3` with table `cards(id TEXT PRIMARY KEY NOT NULL, month TEXT NOT NULL, tokens INTEGER NOT NULL CHECK(tokens BETWEEN 1 AND 65536))`), configure the approved `TYPESAFE_API_KEY`, and ensure access to a native question tool. Local content-free receipts are stored in `ranking-receipts/` beside the ledger so `scripts/menu.py` verifies that the delivered picker matches the ranking or fallback decision. [Delivery rules](next-steps/RULE.md)
 
 <details>
 <summary><b>An answer appeared without a card</b></summary>
 
-Check whether the reply was eligible, whether the agent read the shared `RULE.md`, and whether it has a native question tool. Running the Jev ranker or printing its picker is not delivery: the agent must call `openbot.ask_user` (or `AskUserQuestion` on Claude) with the returned picker before its turn closes, then pass the receipt-verified delivery check in `scripts/menu.py` (`card_id`, `surfaces`, and actual `picker`). Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
+Check whether the reply was eligible, whether the agent read the shared `RULE.md`, and whether it has a native question tool. Running the Jev ranker or printing its picker is not delivery: the agent must call `openbot.ask_user` with the returned picker before its turn closes, then pass the receipt-verified delivery check in `scripts/menu.py` (`card_id`, `surfaces`, and actual `picker`). Delivery after a terminal channel result remains unverified. [Delivery rules](next-steps/RULE.md)
 
 </details>
