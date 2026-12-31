@@ -20,13 +20,13 @@ A required question takes priority. Only the designated asker asks it, following
 
 1. Post the complete answer once before the card. In a channel use visible commentary in the same thread. A terminal final message or channel_result closes the turn, so use the card before closing when permitted. If a required result closes the only route, deliver it and report the gap through the existing handoff. Never hold a required result for a choice or open a separate conversation.
 
-   Do steps 2 to 4 before you post that answer. If they return a picker to show, end the answer with this box, alone on its last line and directly above the card, so the owner sees where the answer stops. No picker, `show` false or an error: post the answer without the box. Copy it exactly, as normal message text, not as code:
+   Do steps 2 to 4 before you post that answer. If they return a picker to show, end the answer with this bar, alone on its last line and directly above the card, so the owner sees where the answer stops. No picker, `show` false or an error: post the answer without the bar. Copy it exactly, every character, and post it as normal message text, not as code:
 
    ```text
-   $\textcolor{#7048E8}{\boxed{\textsf{\textbf{What next?}}}}$
+   $\textcolor{#9775FA}{\rule[-0.55em]{0.6em}{1.8em}}\textcolor{#2B1D5C}{\rule[-0.55em]{17.4em}{1.8em}}\kern{-16.7em}\raisebox{0em}{\textcolor{#FFFFFF}{\textsf{\textbf{WHAT NEXT?}}}}$
    ```
 
-   This holds even where a reply style avoids colour or formulas. Use this purple for nothing else. No box without an optional card: not on required questions, approvals, secrets or payments, not in messages between agents or automatic updates, and not on closing text after the card.
+   This holds even where a reply style avoids colour or formulas. Use this bar for nothing else. No bar without an optional card: not on required questions, approvals, secrets or payments, not in messages between agents or automatic updates, and not on closing text after the card.
 2. Set card_id by what you are answering. Each request gets its own card.
    - A typed message: the original human message ID. Recover it from this conversation's history if absent. For a channel use the originating request message ID, never a task, thread, agent or reply ID.
    - A pick, or a typed reply, on a Next steps card: the ID of that answered card, not the earlier message ID. Copy it exactly from this conversation's history (openbot.history_read, or openbot.channel_history in a channel). Its ID starts with `question-prompt:` and it shows as answered: `questionStatus: answered` in openbot.history_read, `questionPrompt.resolution.status: "answered"` in openbot.channel_history. Take the card that was just answered. After answering the pick, offer one new card under that ID, with the same checks as any other.
